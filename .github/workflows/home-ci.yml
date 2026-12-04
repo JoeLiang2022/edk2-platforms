@@ -1,0 +1,110 @@
+name: Home123 CI
+# home_ci 模板版本 12（runner 池，容器內驗收）；產生檔內容 7dacad2c745a
+# 由總管 AI 建立（Joe 2026-12-04：自架 runner——desktop-vs6mb6k（Windows）與 WSL Linux——共用一個池，誰閒誰接；
+# 一台失敗先換另一台，兩台都失敗才退回總管 CI）。驗收一律在同一個 Linux 容器裡跑（.supervisor/ci.Dockerfile），
+# runner 只需要 Docker。驗收步驟寫在 .supervisor/ci.toml（與總管 CI 共用同一份定義），這裡不要另外加步驟。
+run-name: "${{ inputs.pr && format('Home123 retry PR #{0} {1}', inputs.pr, inputs.labels) || github.event.pull_request.title || github.workflow }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: 總管重跑時填 PR 號碼
+        required: false
+        default: ''
+      labels:
+        description: runs-on 標籤（JSON 陣列）
+        required: false
+        default: '["self-hosted"]'
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: home123-${{ github.workflow }}-${{ github.event.pull_request.number || inputs.pr || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test on Home123
+    # 不在個人電腦上跑 fork 來的程式
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ${{ fromJSON(inputs.labels || '["self-hosted"]') }}
+    timeout-minutes: 30
+    steps:
+      # Windows：git 預設把換行改成 CRLF，進 Linux 容器後 bash 腳本會壞；先關掉再 checkout
+      - name: Trust this workspace before checkout
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          if (-not $env:GITHUB_WORKSPACE) { throw "GITHUB_WORKSPACE is missing" }
+          git config --global core.autocrlf false
+          git config --global --add safe.directory ($env:GITHUB_WORKSPACE.Replace([char]92, [char]47))
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Checkout source
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      # runner 只需要 Docker（Linux 容器）。這一步失敗是 runner 環境問題，總管改派另一台或總管 CI，不算 PR 失敗。
+      - name: Prepare runner (Docker)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
+            Write-Output "::error::sup-runner-env: Docker CLI is missing on $env:RUNNER_NAME (install Docker Desktop)"; exit 1 }
+          $os = docker info --format '{{.OSType}}' 2>$null
+          if ($LASTEXITCODE -ne 0 -or $os -ne 'linux') {
+            Write-Output "::error::sup-runner-env: Docker Linux engine is not running on $env:RUNNER_NAME (start Docker Desktop, Linux containers)"; exit 1 }
+          docker image inspect sup-ci:d5aea7422966 *> $null
+          if ($LASTEXITCODE -ne 0) {
+            docker build -t sup-ci:d5aea7422966 -f .supervisor/ci.Dockerfile .supervisor
+            if ($LASTEXITCODE -ne 0) { Write-Output "::error::sup-runner-env: building sup-ci:d5aea7422966 failed"; exit 1 } }
+          docker images sup-ci --format '{{.Repository}}:{{.Tag}}' | Where-Object { $_ -ne 'sup-ci:d5aea7422966' } | ForEach-Object { docker rmi $_ *> $null }
+          # 主機信任的 CA（含公司網路的 TLS 檢查憑證）給容器用
+          $sb = New-Object System.Text.StringBuilder
+          foreach ($store in 'Cert:\LocalMachine\Root', 'Cert:\LocalMachine\CA', 'Cert:\CurrentUser\Root') {
+            Get-ChildItem $store -ErrorAction SilentlyContinue | ForEach-Object {
+              [void]$sb.Append("-----BEGIN CERTIFICATE-----`n" + [Convert]::ToBase64String($_.RawData, 'InsertLineBreaks') + "`n-----END CERTIFICATE-----`n") } }
+          [IO.File]::WriteAllText((Join-Path $env:RUNNER_TEMP 'sup-ca.pem'), $sb.ToString().Replace("`r", ""))
+          exit 0
+
+      - name: Prepare runner (Docker)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          if ! command -v docker >/dev/null; then
+            echo "::error::sup-runner-env: Docker CLI is missing on $RUNNER_NAME"; exit 1; fi
+          if [ "$(docker info --format '{{.OSType}}' 2>/dev/null)" != linux ]; then
+            echo "::error::sup-runner-env: Docker engine is not reachable on $RUNNER_NAME"; exit 1; fi
+          if ! docker image inspect sup-ci:d5aea7422966 >/dev/null 2>&1; then
+            docker build -t sup-ci:d5aea7422966 -f .supervisor/ci.Dockerfile .supervisor \
+              || { echo "::error::sup-runner-env: building sup-ci:d5aea7422966 failed"; exit 1; }
+          fi
+          docker images sup-ci --format '{{.Repository}}:{{.Tag}}' | grep -vx 'sup-ci:d5aea7422966' | xargs -r docker rmi >/dev/null 2>&1 || true
+          ca="$RUNNER_TEMP/sup-ca.pem"; : > "$ca"
+          for f in /etc/ssl/certs/ca-certificates.crt /etc/pki/tls/certs/ca-bundle.crt; do
+            [ -f "$f" ] && cat "$f" >> "$ca"; done
+          true
+
+      - name: Run acceptance in container
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          docker run --rm -v "${env:GITHUB_WORKSPACE}:/src:ro" -v sup-ci-cache:/cache `
+            -v "$(Join-Path $env:RUNNER_TEMP 'sup-ca.pem'):/host-ca.pem:ro" `
+            -e HTTP_PROXY -e HTTPS_PROXY -e NO_PROXY -e http_proxy -e https_proxy -e no_proxy `
+            sup-ci:d5aea7422966 python3 /src/.supervisor/home_ci.py
+          exit $LASTEXITCODE
+
+      - name: Run acceptance in container
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/src:ro" -v sup-ci-cache:/cache \
+            -v "$RUNNER_TEMP/sup-ca.pem:/host-ca.pem:ro" \
+            -e HTTP_PROXY -e HTTPS_PROXY -e NO_PROXY -e http_proxy -e https_proxy -e no_proxy \
+            sup-ci:d5aea7422966 python3 /src/.supervisor/home_ci.py
