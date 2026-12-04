@@ -1,0 +1,10 @@
+[tools]
+python = "3.12"
+
+[[steps]]
+name = "show-python-version"
+run = "python3 --version"
+
+[[steps]]
+name = "doc-and-regression-checks"
+run = "python3 tests/run_checks.py"
