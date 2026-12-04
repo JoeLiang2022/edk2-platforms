@@ -172,6 +172,129 @@ def check_toml_valid():
     return True
 
 
+def check_option_rom_todo_hygiene():
+    """Check OptionRomPkg for TODO tokens and unimplemented code."""
+    # Part 1: OptionRomPkg TODO sweep (5 specific files)
+    check_id_1 = "optionrom-todo-sweep"
+    target_files = [
+        "Drivers/OptionRomPkg/UndiRuntimeDxe/Decode.c",
+        "Drivers/OptionRomPkg/UndiRuntimeDxe/ComponentName.c",
+        "Drivers/OptionRomPkg/UndiRuntimeDxe/E100b.c",
+        "Drivers/OptionRomPkg/CirrusLogic5430Dxe/CirrusLogic5430.c",
+        "Drivers/OptionRomPkg/CirrusLogic5430Dxe/CirrusLogic5430.h",
+    ]
+    
+    violations = []
+    for file_path_str in target_files:
+        file_path = pathlib.Path(file_path_str)
+        if not file_path.exists():
+            print(f"[FAIL] {check_id_1} File {file_path} does not exist")
+            return False
+        
+        try:
+            content = file_path.read_text(encoding="utf-8", errors="replace")
+            for line_no, line in enumerate(content.splitlines(), start=1):
+                # Check for "TODO:" (case-sensitive)
+                if "TODO:" in line:
+                    violations.append((file_path, line_no, line.strip()))
+                # Check for "Currently not implemented" (case-sensitive)
+                if "Currently not implemented" in line:
+                    violations.append((file_path, line_no, line.strip()))
+        except Exception as e:
+            print(f"[FAIL] {check_id_1} Error reading {file_path}: {e}")
+            return False
+    
+    if violations:
+        msg = f"Found {len(violations)} TODO/unimplemented token(s) in {len(target_files)} scanned files:"
+        for file_path, line_no, line in violations:
+            msg += f"\n    {file_path}:{line_no}: {line}"
+        print(f"[FAIL] {check_id_1} {msg}")
+        return False
+    
+    print(f"[check] OptionRomPkg TODO sweep: OK (scanned {len(target_files)} files)")
+    
+    # Part 2: Cirrus UGA unsupported path
+    check_id_2 = "cirrus-uga-unsupported"
+    cirrus_file = pathlib.Path("Drivers/OptionRomPkg/CirrusLogic5430Dxe/CirrusLogic5430.c")
+    
+    if not cirrus_file.exists():
+        print(f"[FAIL] {check_id_2} File {cirrus_file} does not exist")
+        return False
+    
+    try:
+        content = cirrus_file.read_text(encoding="utf-8", errors="replace")
+        
+        # Check for at least 1 occurrence of EFI_UNSUPPORTED
+        if "EFI_UNSUPPORTED" not in content:
+            print(f"[FAIL] {check_id_2} EFI_UNSUPPORTED not found in {cirrus_file}")
+            return False
+        
+        # Check for GOP or Graphics Output Protocol in comments
+        has_gop = "GOP" in content or "Graphics Output Protocol" in content
+        if not has_gop:
+            print(f"[FAIL] {check_id_2} Neither 'GOP' nor 'Graphics Output Protocol' found in {cirrus_file}")
+            return False
+        
+        print(f"[check] Cirrus UGA unsupported path: OK")
+        
+    except Exception as e:
+        print(f"[FAIL] {check_id_2} Error reading {cirrus_file}: {e}")
+        return False
+    
+    # Part 3: UNDI Driver Configuration/Diagnostics not registered
+    check_id_3 = "undi-no-config-diag"
+    undi_dir = pathlib.Path("Drivers/OptionRomPkg/UndiRuntimeDxe")
+    
+    if not undi_dir.exists():
+        print(f"[FAIL] {check_id_3} Directory {undi_dir} does not exist")
+        return False
+    
+    # Scan all .c and .h files for forbidden protocol GUIDs
+    forbidden_patterns = [
+        "gEfiDriverConfigurationProtocolGuid",
+        "gEfiDriverDiagnosticsProtocolGuid"
+    ]
+    
+    violations_3 = []
+    for ext in ['*.c', '*.h']:
+        for file_path in undi_dir.glob(ext):
+            try:
+                content = file_path.read_text(encoding="utf-8", errors="replace")
+                for line_no, line in enumerate(content.splitlines(), start=1):
+                    for pattern in forbidden_patterns:
+                        if pattern in line:
+                            violations_3.append((file_path, line_no, pattern, line.strip()))
+            except Exception as e:
+                print(f"[FAIL] {check_id_3} Error reading {file_path}: {e}")
+                return False
+    
+    if violations_3:
+        msg = f"Found forbidden protocol GUID(s) in UNDI driver:"
+        for file_path, line_no, pattern, line in violations_3:
+            msg += f"\n    {file_path}:{line_no}: {pattern} in: {line}"
+        print(f"[FAIL] {check_id_3} {msg}")
+        return False
+    
+    # Check that ComponentName.c does not contain "Currently not implemented"
+    component_name = undi_dir / "ComponentName.c"
+    if not component_name.exists():
+        print(f"[FAIL] {check_id_3} File {component_name} does not exist")
+        return False
+    
+    try:
+        content = component_name.read_text(encoding="utf-8", errors="replace")
+        if "Currently not implemented" in content:
+            print(f"[FAIL] {check_id_3} 'Currently not implemented' found in {component_name}")
+            return False
+    except Exception as e:
+        print(f"[FAIL] {check_id_3} Error reading {component_name}: {e}")
+        return False
+    
+    print(f"[check] UNDI Driver Configuration not registered: OK")
+    
+    return True
+
+
 def main():
     """Run all checks and report results."""
     checks = [
@@ -179,6 +302,7 @@ def main():
         check_docs_suitability,
         check_cirrus_no_todo,
         check_toml_valid,
+        check_option_rom_todo_hygiene,
     ]
     
     results = []
