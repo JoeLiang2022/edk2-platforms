@@ -557,10 +557,10 @@ UndiError:
   @param  ChildHandleBuffer    Not used.
 
   @retval EFI_SUCCESS          This driver is removed Controller.
+  @retval EFI_DEVICE_ERROR     Not all child devices were stopped successfully.
   @retval other                This driver was not removed from this device.
 
 **/
-// TODO:    EFI_DEVICE_ERROR - add return value to function comment
 EFI_STATUS
 EFIAPI
 UndiDriverStop (
@@ -929,7 +929,6 @@ AppendMac2DevPath (
                                into the configuration table.
 
 **/
-// TODO:    VOID - add argument and description to function comment
 EFI_STATUS
 InstallConfigTable (
   IN VOID
