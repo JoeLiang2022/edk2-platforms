@@ -653,7 +653,7 @@ StopRU (
   if (AdapterInfo->Receive_Started) {
 
     //
-    // Todo: verify that we must wait for previous command completion.
+    // Wait for any in-flight SCB command to complete before issuing INT_MASK | RX_ABORT, matching the controller's command serialization requirement.
     //
     wait_for_cmd_done (AdapterInfo->ioaddr + SCBCmd);
 
