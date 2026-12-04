@@ -5,11 +5,17 @@
   This driver is only usable in the EFI pre-boot environment.
   This sample is intended to show how the UGA Draw and Graphics output Protocol
   is able to function.
-  The UGA I/O Protocol is not implemented in this sample.
-  A fully compliant EFI UGA driver requires both
-  the UGA Draw and the UGA I/O Protocol.  Please refer to Microsoft's
-  documentation on UGA for details on how to write a UGA driver that is able
-  to function both in the EFI pre-boot environment and from the OS runtime.
+  The UGA I/O Protocol is intentionally not provided here; it has been
+  superseded by the EFI Graphics Output Protocol (GOP), which this sample
+  installs alongside the legacy UGA Draw Protocol for backward compatibility.
+  Any callers that attempt to reach UGA I/O semantics through this driver
+  will observe EFI_UNSUPPORTED rather than a silent success.  Likewise,
+  code paths in UGA Draw that would depend on exclusive hardware access
+  via UGA I/O (for example certain Blt modes) also return EFI_UNSUPPORTED.
+  A fully compliant EFI UGA driver requires both the UGA Draw and the
+  UGA I/O Protocol.  Please refer to Microsoft's documentation on UGA for
+  details on how to write a UGA driver that is able to function both in the
+  EFI pre-boot environment and from the OS runtime.
 
   Copyright (c) 2006 - 2010, Intel Corporation. All rights reserved.<BR>
   SPDX-License-Identifier: BSD-2-Clause-Patent
@@ -120,7 +126,11 @@ CIRRUS_LOGIC_5430_VIDEO_MODES  CirrusLogic5430VideoModes[] = {
                                   already being managed by the driver specified by This.
   @retval EFI_ACCESS_DENIED       The device specified by ControllerHandle and RemainingDevicePath is
                                   already being managed by a different driver or an application that
-                                  requires exclusive access. Currently not implemented.
+                                  requires exclusive access to the controller.  This sample does not
+                                  claim exclusive access and does not expose a UGA I/O path (that
+                                  protocol has been superseded by the Graphics Output Protocol); any
+                                  such request is reported as EFI_UNSUPPORTED by the relevant entry
+                                  points rather than being silently accepted.
   @retval EFI_UNSUPPORTED         The device specified by ControllerHandle and RemainingDevicePath is
                                   not supported by the driver specified by This.
 **/

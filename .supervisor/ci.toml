@@ -1,0 +1,6 @@
+[tools]
+python = "3.12"
+
+[[steps]]
+name = "Run checks and tests"
+run = "python3 tests/run_checks.py"

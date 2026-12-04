@@ -1261,14 +1261,13 @@ UNDI_Receive (
   address of the cdb.  We then jump into the common routine for both old and
   new nii protocol entries.
 
-  @param  CdbPtr               Pointer to the command descriptor block.
-  @param  AdapterInfo          Pointer to the NIC data structure information which
-                               the UNDI driver is layering on..
+  @param  cdb                  64-bit flat model virtual address of the command
+                               descriptor block passed from the UNDI caller; used
+                               to carry opcode, status and I/O buffers.
 
   @return None
 
 **/
-// TODO:    cdb - add argument and description to function comment
 VOID
 EFIAPI
 UNDI_APIEntry_new (
@@ -1306,14 +1305,13 @@ UNDI_APIEntry_new (
   address of the cdb.  We then jump into the service routine pointed to by the
   Api_Table[OpCode].
 
-  @param  CdbPtr               Pointer to the command descriptor block.
-  @param  AdapterInfo          Pointer to the NIC data structure information which
-                               the UNDI driver is layering on..
+  @param  cdb                  64-bit flat model virtual address of the command
+                               descriptor block passed from the UNDI caller; used
+                               to carry opcode, status and I/O buffers.
 
   @return None
 
 **/
-// TODO:    cdb - add argument and description to function comment
 VOID
 UNDI_APIEntry_Common (
   IN  UINT64 cdb

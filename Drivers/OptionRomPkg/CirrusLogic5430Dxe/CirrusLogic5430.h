@@ -182,7 +182,11 @@ CirrusLogic5430GraphicsOutputDestructor (
                                   already being managed by the driver specified by This.
   @retval EFI_ACCESS_DENIED       The device specified by ControllerHandle and RemainingDevicePath is
                                   already being managed by a different driver or an application that
-                                  requires exclusive access. Currently not implemented.
+                                  requires exclusive access to the controller.  This sample does not
+                                  claim exclusive access and does not expose a UGA I/O path (that
+                                  protocol has been superseded by the Graphics Output Protocol); any
+                                  such request is reported as EFI_UNSUPPORTED by the relevant entry
+                                  points rather than being silently accepted.
   @retval EFI_UNSUPPORTED         The device specified by ControllerHandle and RemainingDevicePath is
                                   not supported by the driver specified by This.
 **/
