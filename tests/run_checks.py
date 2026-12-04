@@ -178,6 +178,7 @@ def check_option_rom_todo_hygiene():
     check_id_1 = "optionrom-todo-sweep"
     target_files = [
         "Drivers/OptionRomPkg/UndiRuntimeDxe/Decode.c",
+        "Drivers/OptionRomPkg/UndiRuntimeDxe/Init.c",
         "Drivers/OptionRomPkg/UndiRuntimeDxe/ComponentName.c",
         "Drivers/OptionRomPkg/UndiRuntimeDxe/E100b.c",
         "Drivers/OptionRomPkg/CirrusLogic5430Dxe/CirrusLogic5430.c",
