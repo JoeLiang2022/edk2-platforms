@@ -43,12 +43,13 @@ UINT8 basic_config_cmd[22] = {
   which also takes the UniqueId parameter (as in UNDI3.1 spec) we don't have
   to make undi3.0 a special case
 
-  @param  Port                            Which port to read from.
+  @param[in]  AdapterInfo                 Pointer to the NIC_DATA_INSTANCE describing
+                                          the current E100B adapter state.
+  @param[in]  Port                        Which port to read from.
 
   @retval Results                         The data read from the port.
 
 **/
-// TODO:    AdapterInfo - add argument and description to function comment
 UINT8
 InByte (
   IN NIC_DATA_INSTANCE *AdapterInfo,
@@ -75,12 +76,13 @@ InByte (
   which also takes the UniqueId parameter (as in UNDI3.1 spec) we don't have
   to make undi3.0 a special case
 
-  @param  Port                            Which port to read from.
+  @param[in]  AdapterInfo                 Pointer to the NIC_DATA_INSTANCE describing
+                                          the current E100B adapter state.
+  @param[in]  Port                        Which port to read from.
 
   @retval Results                         The data read from the port.
 
 **/
-// TODO:    AdapterInfo - add argument and description to function comment
 UINT16
 InWord (
   IN NIC_DATA_INSTANCE *AdapterInfo,
@@ -107,12 +109,13 @@ InWord (
   which also takes the UniqueId parameter (as in UNDI3.1 spec) we don't have
   to make undi3.0 a special case
 
-  @param  Port                            Which port to read from.
+  @param[in]  AdapterInfo                 Pointer to the NIC_DATA_INSTANCE describing
+                                          the current E100B adapter state.
+  @param[in]  Port                        Which port to read from.
 
   @retval Results                         The data read from the port.
 
 **/
-// TODO:    AdapterInfo - add argument and description to function comment
 UINT32
 InLong (
   IN NIC_DATA_INSTANCE *AdapterInfo,
@@ -133,19 +136,20 @@ InLong (
 
 
 /**
-  This function calls the MemIo callback to write a byte from the device's
+  This function calls the MemIo callback to write a byte to the device's
   address space
   Since UNDI3.0 uses the TmpMemIo function (instead of the callback routine)
   which also takes the UniqueId parameter (as in UNDI3.1 spec) we don't have
   to make undi3.0 a special case
 
-  @param  Data                            Data to write to Port.
-  @param  Port                            Which port to write to.
+  @param[in]  AdapterInfo                 Pointer to the NIC_DATA_INSTANCE describing
+                                          the current E100B adapter state.
+  @param[in]  Data                        Data to write to Port.
+  @param[in]  Port                        Which port to write to.
 
   @return none
 
 **/
-// TODO:    AdapterInfo - add argument and description to function comment
 VOID
 OutByte (
   IN NIC_DATA_INSTANCE *AdapterInfo,
@@ -168,19 +172,20 @@ OutByte (
 
 
 /**
-  This function calls the MemIo callback to write a word from the device's
+  This function calls the MemIo callback to write a word to the device's
   address space
   Since UNDI3.0 uses the TmpMemIo function (instead of the callback routine)
   which also takes the UniqueId parameter (as in UNDI3.1 spec) we don't have
   to make undi3.0 a special case
 
-  @param  Data                            Data to write to Port.
-  @param  Port                            Which port to write to.
+  @param[in]  AdapterInfo                 Pointer to the NIC_DATA_INSTANCE describing
+                                          the current E100B adapter state.
+  @param[in]  Data                        Data to write to Port.
+  @param[in]  Port                        Which port to write to.
 
   @return none
 
 **/
-// TODO:    AdapterInfo - add argument and description to function comment
 VOID
 OutWord (
   IN NIC_DATA_INSTANCE *AdapterInfo,
@@ -203,19 +208,20 @@ OutWord (
 
 
 /**
-  This function calls the MemIo callback to write a dword from the device's
+  This function calls the MemIo callback to write a dword to the device's
   address space
   Since UNDI3.0 uses the TmpMemIo function (instead of the callback routine)
   which also takes the UniqueId parameter (as in UNDI3.1 spec) we don't have
   to make undi3.0 a special case
 
-  @param  Data                            Data to write to Port.
-  @param  Port                            Which port to write to.
+  @param[in]  AdapterInfo                 Pointer to the NIC_DATA_INSTANCE describing
+                                          the current E100B adapter state.
+  @param[in]  Data                        Data to write to Port.
+  @param[in]  Port                        Which port to write to.
 
   @return none
 
 **/
-// TODO:    AdapterInfo - add argument and description to function comment
 VOID
 OutLong (
   IN NIC_DATA_INSTANCE *AdapterInfo,
@@ -238,15 +244,19 @@ OutLong (
 
 
 /**
-  TODO: Add function description
+  Maps a host buffer for DMA access by the adapter, returning the bus address
+  usable by the device.
 
-  @param  AdapterInfo                     TODO: add argument description
-  @param  MemAddr                         TODO: add argument description
-  @param  Size                            TODO: add argument description
-  @param  Direction                       TODO: add argument description
-  @param  MappedAddr                      TODO: add argument description
+  @param[in]  AdapterInfo                 Pointer to the NIC_DATA_INSTANCE describing
+                                          the current E100B adapter state.
+  @param[in]  MemAddr                     Host virtual address of the buffer to map.
+  @param[in]  Size                        Size in bytes of the buffer.
+  @param[in]  Direction                   Direction of the mapping (TO_DEVICE,
+                                          FROM_DEVICE, or BIDIRECTIONAL).
+  @param[out] MappedAddr                  Receives the bus address usable by the adapter.
 
-  @return TODO: add return values
+  @retval PXE_STATCODE_SUCCESS            The buffer was mapped successfully.
+  @retval PXE_STATCODE_INVALID_PARAMETER  The buffer address exceeds 4GB without mapping support.
 
 **/
 UINTN
@@ -300,15 +310,17 @@ MapIt (
 
 
 /**
-  TODO: Add function description
+  Unmaps a previously mapped DMA buffer, releasing the bus address mapping.
 
-  @param  AdapterInfo                     TODO: add argument description
-  @param  MemAddr                         TODO: add argument description
-  @param  Size                            TODO: add argument description
-  @param  Direction                       TODO: add argument description
-  @param  MappedAddr                      TODO: add argument description
+  @param[in]  AdapterInfo                 Pointer to the NIC_DATA_INSTANCE describing
+                                          the current E100B adapter state.
+  @param[in]  MemAddr                     Host virtual address of the buffer.
+  @param[in]  Size                        Size in bytes of the buffer.
+  @param[in]  Direction                   Direction of the mapping (TO_DEVICE,
+                                          FROM_DEVICE, or BIDIRECTIONAL).
+  @param[in]  MappedAddr                  Bus address previously returned by MapIt.
 
-  @return TODO: add return values
+  @return None
 
 **/
 VOID
@@ -341,14 +353,14 @@ UnMapIt (
 
 
 /**
+  Delays execution for the specified number of microseconds.
 
-  @param  AdapterInfo                     Pointer to the NIC data structure
+  @param[in]  AdapterInfo                 Pointer to the NIC data structure
                                           information which the UNDI driver is
                                           layering on..
-
+  @param[in]  MicroSeconds                Number of microseconds to delay.
 
 **/
-// TODO:    MicroSeconds - add argument and description to function comment
 VOID
 DelayIt (
   IN NIC_DATA_INSTANCE *AdapterInfo,
@@ -364,14 +376,14 @@ DelayIt (
 
 
 /**
+  Enables or disables blocking/interrupt behavior for the adapter.
 
-  @param  AdapterInfo                     Pointer to the NIC data structure
+  @param[in]  AdapterInfo                 Pointer to the NIC data structure
                                           information which the UNDI driver is
                                           layering on..
-
+  @param[in]  flag                        TRUE to enable blocking, FALSE to disable.
 
 **/
-// TODO:    flag - add argument and description to function comment
 VOID
 BlockIt (
   IN NIC_DATA_INSTANCE *AdapterInfo,
@@ -387,11 +399,13 @@ BlockIt (
 
 
 /**
-  TODO: Add function description
+  Loads the adapter's base registers with initial values, including the
+  statistics block address and command unit base address.
 
-  @param  AdapterInfo                     TODO: add argument description
+  @param[in]  AdapterInfo                 Pointer to the NIC_DATA_INSTANCE describing
+                                          the current E100B adapter state.
 
-  @return TODO: add return values
+  @retval 0                               The base registers were loaded successfully.
 
 **/
 UINT8
@@ -430,12 +444,14 @@ Load_Base_Regs (
 
 
 /**
-  TODO: Add function description
+  Issues a command block to the adapter's command unit, either starting a new
+  command or resuming a suspended command chain.
 
-  @param  AdapterInfo                     TODO: add argument description
-  @param  cmd_ptr                         TODO: add argument description
+  @param[in]  AdapterInfo                 Pointer to the NIC_DATA_INSTANCE describing
+                                          the current E100B adapter state.
+  @param[in]  cmd_ptr                     Pointer to the command block to execute.
 
-  @return TODO: add return values
+  @retval 0                               The command block was issued successfully.
 
 **/
 UINT8
@@ -490,11 +506,13 @@ IssueCB (
 
 
 /**
-  TODO: Add function description
+  Configures the E100B adapter with the current settings including receive
+  filters, duplex mode, and promiscuous mode.
 
-  @param  AdapterInfo                     TODO: add argument description
+  @param[in]  AdapterInfo                 Pointer to the NIC_DATA_INSTANCE describing
+                                          the current E100B adapter state.
 
-  @return TODO: add return values
+  @retval 0                               The adapter was configured successfully.
 
 **/
 UINT8
@@ -561,11 +579,13 @@ Configure (
 
 
 /**
-  TODO: Add function description
+  Programs the adapter's Individual Address (MAC address) using the IA Setup
+  command.
 
-  @param  AdapterInfo                     TODO: add argument description
+  @param[in]  AdapterInfo                 Pointer to the NIC_DATA_INSTANCE describing
+                                          the current E100B adapter state.
 
-  @return TODO: add return values
+  @retval 0                               The MAC address was programmed successfully.
 
 **/
 UINT8
@@ -992,13 +1012,19 @@ E100bSetfilter (
 
 
 /**
-  TODO: Add function description
+  Transmits a packet using the E100B adapter.
 
-  @param  AdapterInfo                     TODO: add argument description
-  @param  cpb                             TODO: add argument description
-  @param  opflags                         TODO: add argument description
+  @param[in]  AdapterInfo                 Pointer to the NIC_DATA_INSTANCE describing
+                                          the current E100B adapter state.
+  @param[in]  cpb                         Pointer to the command parameter block containing
+                                          the transmit buffer information.
+  @param[in]  opflags                     Operation flags indicating whether the packet
+                                          is fragmented or contiguous.
 
-  @return TODO: add return values
+  @retval PXE_STATCODE_SUCCESS            The packet was transmitted successfully.
+  @retval PXE_STATCODE_BUSY               Transmit already in progress.
+  @retval PXE_STATCODE_QUEUE_FULL         No free transmit descriptors available.
+  @retval PXE_STATCODE_INVALID_PARAMETER  Invalid fragment count.
 
 **/
 UINTN
@@ -1175,13 +1201,16 @@ E100bTransmit (
 
 
 /**
-  TODO: Add function description
+  Receives a packet from the E100B adapter into the provided buffer.
 
-  @param  AdapterInfo                     TODO: add argument description
-  @param  cpb                             TODO: add argument description
-  @param  db                              TODO: add argument description
+  @param[in]  AdapterInfo                 Pointer to the NIC_DATA_INSTANCE describing
+                                          the current E100B adapter state.
+  @param[in]  cpb                         Pointer to the command parameter block (unused).
+  @param[in,out] db                       Pointer to the data block to receive frame information
+                                          and packet data.
 
-  @return TODO: add return values
+  @retval PXE_STATCODE_SUCCESS            A packet was received successfully.
+  @retval PXE_STATCODE_NO_DATA            No packets available to receive.
 
 **/
 UINTN
@@ -1356,11 +1385,13 @@ FreeRFD:
 
 
 /**
-  TODO: Add function description
+  Reads the EEPROM contents and extracts the station (MAC) address.
 
-  @param  AdapterInfo                     TODO: add argument description
+  @param[in]  AdapterInfo                 Pointer to the NIC_DATA_INSTANCE describing
+                                          the current E100B adapter state.
 
-  @return TODO: add return values
+  @retval 0                               The EEPROM was read successfully and checksum is valid.
+  @retval -1                              EEPROM checksum verification failed.
 
 **/
 INT16
@@ -1425,11 +1456,12 @@ E100bReadEepromAndStationAddress (
 //
 
 /**
-  TODO: Add function description
+  Initializes the circular command block linked list for transmit operations.
 
-  @param  AdapterInfo                     TODO: add argument description
+  @param[in]  AdapterInfo                 Pointer to the NIC_DATA_INSTANCE describing
+                                          the current E100B adapter state.
 
-  @return TODO: add return values
+  @retval 0                               The command block list was initialized successfully.
 
 **/
 UINT8
@@ -1485,11 +1517,12 @@ SetupCBlink (
 
 
 /**
-  TODO: Add function description
+  Retrieves a free command block from the transmit ring for use in a new transmit operation.
 
-  @param  AdapterInfo                     TODO: add argument description
+  @param[in]  AdapterInfo                 Pointer to the NIC_DATA_INSTANCE describing
+                                          the current E100B adapter state.
 
-  @return TODO: add return values
+  @return Pointer to a free TxCB, or NULL if none are available.
 
 **/
 TxCB *
@@ -1526,12 +1559,13 @@ GetFreeCB (
 
 
 /**
-  TODO: Add function description
+  Returns a command block to the free list after it has been used.
 
-  @param  AdapterInfo                     TODO: add argument description
-  @param  cb_ptr                          TODO: add argument description
+  @param[in]  AdapterInfo                 Pointer to the NIC_DATA_INSTANCE describing
+                                          the current E100B adapter state.
+  @param[in]  cb_ptr                      Pointer to the command block to free.
 
-  @return TODO: add return values
+  @return None
 
 **/
 VOID
@@ -1554,11 +1588,11 @@ SetFreeCB (
 
 
 /**
-  TODO: Add function description
+  Calculates the next index in the circular transmit done queue.
 
-  @param  ind                             TODO: add argument description
+  @param[in]  ind                         Current index in the queue.
 
-  @return TODO: add return values
+  @retval Next index                      The next index, wrapping around to 0 if necessary.
 
 **/
 UINT16
@@ -1578,11 +1612,13 @@ next (
 
 
 /**
-  TODO: Add function description
+  Checks the command block list for completed transmit operations and returns
+  them to the free pool.
 
-  @param  AdapterInfo                     TODO: add argument description
+  @param[in]  AdapterInfo                 Pointer to the NIC_DATA_INSTANCE describing
+                                          the current E100B adapter state.
 
-  @return TODO: add return values
+  @retval Count of CBs reclaimed          Number of command blocks freed.
 
 **/
 UINT16
@@ -1634,11 +1670,12 @@ CheckCBList (
 //
 
 /**
-  TODO: Add function description
+  Initializes the receive frame descriptor (RFD) list in a circular linked structure.
 
-  @param  AdapterInfo                     TODO: add argument description
+  @param[in]  AdapterInfo                 Pointer to the NIC_DATA_INSTANCE describing
+                                          the current E100B adapter state.
 
-  @return TODO: add return values
+  @retval 0                               The receive queues were initialized successfully.
 
 **/
 UINT8
@@ -1689,12 +1726,13 @@ SetupReceiveQueues (
 
 
 /**
-  TODO: Add function description
+  Recycles a receive frame descriptor, making it available for new incoming packets.
 
-  @param  AdapterInfo                     TODO: add argument description
-  @param  rx_index                        TODO: add argument description
+  @param[in]  AdapterInfo                 Pointer to the NIC_DATA_INSTANCE describing
+                                          the current E100B adapter state.
+  @param[in]  rx_index                    Index of the receive descriptor to recycle.
 
-  @return TODO: add return values
+  @return None
 
 **/
 VOID
@@ -1755,29 +1793,23 @@ Recycle_RFD (
 #define EE_READ_CMD   6 // 110b
 #define EE_ERASE_CMD  (7 << 6)
 
+/**
+  Shifts bits out to the EEPROM serially for EEPROM command operations.
+
+  @param[in]  AdapterInfo                 Pointer to the NIC_DATA_INSTANCE describing
+                                          the current E100B adapter state.
+  @param[in]  val                         Value containing the bits to shift out.
+  @param[in]  num_bits                    Number of bits to shift.
+
+  @return None
+
+**/
 VOID
 shift_bits_out (
   IN NIC_DATA_INSTANCE *AdapterInfo,
   IN UINT16            val,
   IN UINT8             num_bits
   )
-/*++
-
-Routine Description:
-
-  TODO: Add function description
-
-Arguments:
-
-  AdapterInfo - TODO: add argument description
-  val         - TODO: add argument description
-  num_bits    - TODO: add argument description
-
-Returns:
-
-  TODO: add return values
-
---*/
 {
   INT32   Index;
   UINT8   Tmp;
@@ -1815,11 +1847,12 @@ Returns:
 
 
 /**
-  TODO: Add function description
+  Shifts bits in from the EEPROM serially during EEPROM read operations.
 
-  @param  AdapterInfo                     TODO: add argument description
+  @param[in]  AdapterInfo                 Pointer to the NIC_DATA_INSTANCE describing
+                                          the current E100B adapter state.
 
-  @return TODO: add return values
+  @retval Data read from EEPROM           The 16-bit value read from the EEPROM.
 
 **/
 UINT16
@@ -2132,13 +2165,15 @@ E100bGetEepromAddrLen (
 
 
 /**
-  TODO: Add function description
+  Retrieves adapter statistics and copies them to the provided data block.
 
-  @param  AdapterInfo                     TODO: add argument description
-  @param  DBaddr                          TODO: add argument description
-  @param  DBsize                          TODO: add argument description
+  @param[in]  AdapterInfo                 Pointer to the NIC_DATA_INSTANCE describing
+                                          the current E100B adapter state.
+  @param[in]  DBaddr                      Address of the data block to receive statistics.
+  @param[in]  DBsize                      Size of the data block.
 
-  @return TODO: add return values
+  @retval PXE_STATCODE_SUCCESS            Statistics were retrieved successfully.
+  @retval PXE_STATCODE_INVALID_PARAMETER  Invalid data block size.
 
 **/
 UINTN
@@ -2266,12 +2301,14 @@ E100bStatistics (
 
 
 /**
-  TODO: Add function description
+  Resets the E100B adapter to a known initial state.
 
-  @param  AdapterInfo                     TODO: add argument description
-  @param  OpFlags                         TODO: add argument description
+  @param[in]  AdapterInfo                 Pointer to the NIC_DATA_INSTANCE describing
+                                          the current E100B adapter state.
+  @param[in]  OpFlags                     Operation flags controlling the type of reset
+                                          (e.g., disable interrupts, disable receive).
 
-  @return TODO: add return values
+  @retval PXE_STATCODE_SUCCESS            The adapter was reset successfully.
 
 **/
 UINTN
@@ -2331,11 +2368,12 @@ E100bReset (
 
 
 /**
-  TODO: Add function description
+  Shuts down the E100B adapter, disabling transmit and receive operations.
 
-  @param  AdapterInfo                     TODO: add argument description
+  @param[in]  AdapterInfo                 Pointer to the NIC_DATA_INSTANCE describing
+                                          the current E100B adapter state.
 
-  @return TODO: add return values
+  @retval PXE_STATCODE_SUCCESS            The adapter was shut down successfully.
 
 **/
 UINTN
@@ -3270,11 +3308,12 @@ FindPhySpeedAndDpx (
 
 
 /**
-  TODO: Add function description
+  Waits for all pending transmit operations to complete by polling their status.
 
-  @param  AdapterInfo                     TODO: add argument description
+  @param[in]  AdapterInfo                 Pointer to the NIC_DATA_INSTANCE describing
+                                          the current E100B adapter state.
 
-  @return TODO: add return values
+  @return None
 
 **/
 VOID
@@ -3302,12 +3341,14 @@ XmitWaitForCompletion (
 
 
 /**
-  TODO: Add function description
+  Waits for a specific command block to complete by polling its status field.
 
-  @param  cmd_ptr                         TODO: add argument description
-  @param  AdapterInfo                     TODO: add argument description
+  @param[in]  cmd_ptr                     Pointer to the command block to wait for.
+  @param[in]  AdapterInfo                 Pointer to the NIC_DATA_INSTANCE describing
+                                          the current E100B adapter state.
 
-  @return TODO: add return values
+  @retval 0                               The command completed successfully.
+  @retval -1                              The command timed out waiting for completion.
 
 **/
 INT8
@@ -3331,11 +3372,13 @@ CommandWaitForCompletion (
 
 
 /**
-  TODO: Add function description
+  Performs a software reset of the E100B adapter and handles TCO workarounds for ICH2 devices.
 
-  @param  AdapterInfo                     TODO: add argument description
+  @param[in]  AdapterInfo                 Pointer to the NIC_DATA_INSTANCE describing
+                                          the current E100B adapter state.
 
-  @return TODO: add return values
+  @retval 0                               The reset completed successfully.
+  @retval -1                              The reset failed or TCO activity did not clear.
 
 **/
 INT8
@@ -3431,11 +3474,13 @@ SoftwareReset (
 
 
 /**
-  TODO: Add function description
+  Performs a selective reset of the E100B adapter which preserves certain configuration settings.
 
-  @param  AdapterInfo                     TODO: add argument description
+  @param[in]  AdapterInfo                 Pointer to the NIC_DATA_INSTANCE describing
+                                          the current E100B adapter state.
 
-  @return TODO: add return values
+  @retval 0                               The selective reset completed successfully.
+  @retval PXE_STATCODE_DEVICE_FAILURE     The reset operation timed out.
 
 **/
 UINT8
@@ -3479,11 +3524,13 @@ SelectiveReset (
 
 
 /**
-  TODO: Add function description
+  Initializes the E100B chip including software reset, base register setup, and PHY detection.
 
-  @param  AdapterInfo                     TODO: add argument description
+  @param[in]  AdapterInfo                 Pointer to the NIC_DATA_INSTANCE describing
+                                          the current E100B adapter state.
 
-  @return TODO: add return values
+  @retval PXE_STATCODE_SUCCESS            The chip was initialized successfully.
+  @retval PXE_STATCODE_DEVICE_FAILURE     Hardware initialization failed.
 
 **/
 UINT16
