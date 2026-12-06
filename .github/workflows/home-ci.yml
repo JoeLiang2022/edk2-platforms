@@ -1,5 +1,5 @@
 name: Home123 CI
-# home_ci 模板版本 12（runner 池，容器內驗收）；產生檔內容 7dacad2c745a
+# home_ci 模板版本 13（runner 池，容器內驗收）；產生檔內容 7dacad2c745a
 # 由總管 AI 建立（Joe 2026-12-04：自架 runner——desktop-vs6mb6k（Windows）與 WSL Linux——共用一個池，誰閒誰接；
 # 一台失敗先換另一台，兩台都失敗才退回總管 CI）。驗收一律在同一個 Linux 容器裡跑（.supervisor/ci.Dockerfile），
 # runner 只需要 Docker。驗收步驟寫在 .supervisor/ci.toml（與總管 CI 共用同一份定義），這裡不要另外加步驟。
@@ -54,6 +54,9 @@ jobs:
         if: runner.os == 'Windows'
         shell: powershell
         run: |
+          # GitHub runs powershell with $ErrorActionPreference = 'stop': Windows PowerShell 5.1 then turns any native
+          # stderr (docker image inspect on a missing image, docker build progress) into a terminating error. Exit codes are checked below.
+          $ErrorActionPreference = 'Continue'
           if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
             Write-Output "::error::sup-runner-env: Docker CLI is missing on $env:RUNNER_NAME (install Docker Desktop)"; exit 1 }
           $os = docker info --format '{{.OSType}}' 2>$null
