@@ -1,5 +1,5 @@
 name: Home123 CI
-# home_ci 模板版本 13（runner 池，容器內驗收）；產生檔內容 7dacad2c745a
+# home_ci 模板版本 14（runner 池，容器內驗收）；產生檔內容 7dacad2c745a
 # 由總管 AI 建立（Joe 2026-12-04：自架 runner——desktop-vs6mb6k（Windows）與 WSL Linux——共用一個池，誰閒誰接；
 # 一台失敗先換另一台，兩台都失敗才退回總管 CI）。驗收一律在同一個 Linux 容器裡跑（.supervisor/ci.Dockerfile），
 # runner 只需要 Docker。驗收步驟寫在 .supervisor/ci.toml（與總管 CI 共用同一份定義），這裡不要另外加步驟。
@@ -73,6 +73,13 @@ jobs:
             Get-ChildItem $store -ErrorAction SilentlyContinue | ForEach-Object {
               [void]$sb.Append("-----BEGIN CERTIFICATE-----`n" + [Convert]::ToBase64String($_.RawData, 'InsertLineBreaks') + "`n-----END CERTIFICATE-----`n") } }
           [IO.File]::WriteAllText((Join-Path $env:RUNNER_TEMP 'sup-ca.pem'), $sb.ToString().Replace("`r", ""))
+          # 容器上限依這台主機換算（memory-swap 同 memory：超標就結束，不拖慢主機）
+          $hw = "$(docker info --format '{{.MemTotal}} {{.NCPU}}' 2>$null)".Split(' ')
+          $mem = [long][math]::Floor([double]$hw[0] * 75 / 100); $cpus = [int]$hw[1]
+          if ($cpus -ge 8) { $cpus -= 2 }
+          if ($mem -le 0 -or $cpus -le 0) { Write-Output "::error::sup-runner-env: cannot read Docker memory/CPU on $env:RUNNER_NAME"; exit 1 }
+          Write-Output "container limits: memory=$mem cpus=$cpus (host $hw)"
+          "SUP_MEM=$mem", "SUP_CPUS=$cpus" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding ascii
           exit 0
 
       - name: Prepare runner (Docker)
@@ -91,13 +98,21 @@ jobs:
           ca="$RUNNER_TEMP/sup-ca.pem"; : > "$ca"
           for f in /etc/ssl/certs/ca-certificates.crt /etc/pki/tls/certs/ca-bundle.crt; do
             [ -f "$f" ] && cat "$f" >> "$ca"; done
-          true
+          # 容器上限依這台主機換算（memory-swap 同 memory：超標就結束，不拖慢主機）
+          read -r mem cpus < <(docker info --format '{{.MemTotal}} {{.NCPU}}' 2>/dev/null) || true
+          mem=$(( ${mem:-0} * 75 / 100 )); cpus=${cpus:-0}
+          if [ "$cpus" -ge 8 ]; then cpus=$(( cpus - 2 )); fi
+          if [ "$mem" -le 0 ] || [ "$cpus" -le 0 ]; then
+            echo "::error::sup-runner-env: cannot read Docker memory/CPU on $RUNNER_NAME"; exit 1; fi
+          echo "container limits: memory=$mem cpus=$cpus (host $(docker info --format '{{.MemTotal}} {{.NCPU}}'))"
+          printf 'SUP_MEM=%s\nSUP_CPUS=%s\n' "$mem" "$cpus" >> "$GITHUB_ENV"
 
       - name: Run acceptance in container
         if: runner.os == 'Windows'
         shell: powershell
         run: |
-          docker run --rm -v "${env:GITHUB_WORKSPACE}:/src:ro" -v sup-ci-cache:/cache `
+          docker run --rm --init "--memory=$env:SUP_MEM" "--memory-swap=$env:SUP_MEM" "--cpus=$env:SUP_CPUS" "--pids-limit=4096" --label "sup.job=${env:GITHUB_REPOSITORY}#${env:GITHUB_RUN_ID}-${env:GITHUB_RUN_ATTEMPT}" `
+            -v "${env:GITHUB_WORKSPACE}:/src:ro" -v sup-ci-cache:/cache `
             -v "$(Join-Path $env:RUNNER_TEMP 'sup-ca.pem'):/host-ca.pem:ro" `
             -e HTTP_PROXY -e HTTPS_PROXY -e NO_PROXY -e http_proxy -e https_proxy -e no_proxy `
             sup-ci:d5aea7422966 python3 /src/.supervisor/home_ci.py
@@ -107,7 +122,22 @@ jobs:
         if: runner.os != 'Windows'
         shell: bash
         run: |
-          docker run --rm -v "$GITHUB_WORKSPACE:/src:ro" -v sup-ci-cache:/cache \
+          docker run --rm --init --memory=$SUP_MEM --memory-swap=$SUP_MEM --cpus=$SUP_CPUS --pids-limit=4096 --label "sup.job=$GITHUB_REPOSITORY#$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
+            -v "$GITHUB_WORKSPACE:/src:ro" -v sup-ci-cache:/cache \
             -v "$RUNNER_TEMP/sup-ca.pem:/host-ca.pem:ro" \
             -e HTTP_PROXY -e HTTPS_PROXY -e NO_PROXY -e http_proxy -e https_proxy -e no_proxy \
             sup-ci:d5aea7422966 python3 /src/.supervisor/home_ci.py
+
+      # 取消或逾時只會結束 docker 指令本身，容器會留在主機上繼續跑；依標籤清掉這次工作的容器
+      - name: Remove leftover container
+        if: always() && runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          docker ps -aq --filter "label=sup.job=${env:GITHUB_REPOSITORY}#${env:GITHUB_RUN_ID}-${env:GITHUB_RUN_ATTEMPT}" 2>$null | ForEach-Object { docker rm -f $_ *> $null }
+          exit 0
+
+      - name: Remove leftover container
+        if: always() && runner.os != 'Windows'
+        shell: bash
+        run: docker ps -aq --filter "label=sup.job=$GITHUB_REPOSITORY#$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" 2>/dev/null | xargs -r docker rm -f >/dev/null 2>&1 || true
