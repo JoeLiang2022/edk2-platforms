@@ -157,6 +157,32 @@ def copy_source():
     shutil.copytree(SRC, WORK, symlinks=True)
 
 
+def node_heap(total_kb):
+    """Node 堆積上限（MB）：照主機記憶體算，和容器沒設上限時一樣。
+
+    Node 看到容器上限會把預設堆積調小：2026-12-16 16GB 主機、
+    容器上限 12GB，預設從 4GB 掉到 2GB，SW_Engineering_Game 的
+    落地檢查就 heap out of memory。容器上限只管整體用量。
+    """
+    total = total_kb // 1024
+    return 4096 if total >= 15 * 1024 else min(2048, total // 4)
+
+
+def keep_node_heap(env, meminfo="/proc/meminfo"):
+    """repo 或步驟自己設了 max-old-space-size 就照它的。"""
+    options = env.get("NODE_OPTIONS", "")
+    if "max-old-space-size" in options.replace("_", "-"):
+        return env
+    try:
+        with open(meminfo, encoding="utf-8") as stream:
+            total = int(stream.readline().split()[1])
+    except (OSError, ValueError, IndexError):
+        return env
+    flag = f"--max-old-space-size={node_heap(total)}"
+    print(f"Node 堆積上限：{flag}", flush=True)
+    return {**env, "NODE_OPTIONS": f"{options} {flag}".strip()}
+
+
 def prepare(data):
     """回傳執行步驟用的環境變數（和總管 CI 的隔離方式一樣）。"""
     env = trust_host_ca(dict(os.environ))
@@ -187,6 +213,8 @@ def prepare(data):
                PIP_DISABLE_PIP_VERSION_CHECK="1")
     env = {**env, **strings(data.get("env"))}
     print(f"Python {version}；Node {node or '（不需要）'}", flush=True)
+    if node:
+        env = keep_node_heap(env)
     return pnpm_shim(env)
 
 
