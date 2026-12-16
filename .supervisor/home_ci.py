@@ -243,10 +243,38 @@ def run_steps(data, env):
     return 0
 
 
+REMOTE_TAIL = 30000  # 每個指令回傳的輸出上限（字元）；總管只看結尾
+
+
+def run_remote(env):
+    """總管派來的指令（sup-remote.yml）：總管的容器記憶體小，建置／瀏覽器測試改在 runner 上跑。
+    先跑 SUP_REMOTE_SETUP（安裝相依套件），再依序跑 SUP_REMOTE_COMMANDS（JSON 陣列），每個指令的結果用標記
+    印進 log，總管讀 job log 解析。指令失敗是結果、不是環境問題：一律 exit 0；只有環境準備失敗才非 0。"""
+    commands = json.loads(os.environ.get("SUP_REMOTE_COMMANDS") or "[]")
+    setup = os.environ.get("SUP_REMOTE_SETUP") or ""
+    jobs = [("setup", setup)] if setup else []
+    jobs += [(str(i), c) for i, c in enumerate(commands)]
+    for key, script in jobs:
+        print(f"::sup-remote::begin {key}", flush=True)
+        done = subprocess.run(["bash", "-o", "pipefail", "-c", script],
+                              cwd=WORK, env=env, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT)
+        text = done.stdout.decode("utf-8", "replace")[-REMOTE_TAIL:]
+        for line in text.splitlines():
+            print("| " + line, flush=True)
+        print(f"::sup-remote::end {key} {done.returncode}", flush=True)
+        if key == "setup" and done.returncode:
+            break  # 安裝失敗：後面的指令跑了也沒意義，總管會把安裝的錯誤交給工作 AI
+    return 0
+
+
 def main():
     copy_source()
     data = load()
-    return run_steps(data, prepare(data))
+    env = prepare(data)
+    if "--remote" in sys.argv[1:]:
+        return run_remote(env)
+    return run_steps(data, env)
 
 
 if __name__ == "__main__":
