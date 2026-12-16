@@ -1,0 +1,145 @@
+name: Supervisor remote command
+# 由總管 AI 建立：總管把案子的建置／測試指令派到這裡跑（runner 池，和 Home123 CI 同一個容器環境）。
+# 只會被總管用 workflow_dispatch 觸發，不會在 push／PR 上跑。
+run-name: "${{ format('sup-remote {0}', inputs.job) }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: 總管的工作編號
+        required: true
+      setup:
+        description: 先執行的安裝指令
+        required: false
+        default: ''
+      commands:
+        description: 要執行的指令（JSON 陣列）
+        required: true
+      labels:
+        description: runs-on 標籤（JSON 陣列）
+        required: false
+        default: '["self-hosted"]'
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    name: Run supervisor command
+    runs-on: ${{ fromJSON(inputs.labels || '["self-hosted"]') }}
+    timeout-minutes: 45
+    steps:
+      # Windows：git 預設把換行改成 CRLF，進 Linux 容器後 bash 腳本會壞；先關掉再 checkout
+      - name: Trust this workspace before checkout
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          if (-not $env:GITHUB_WORKSPACE) { throw "GITHUB_WORKSPACE is missing" }
+          git config --global core.autocrlf false
+          git config --global --add safe.directory ($env:GITHUB_WORKSPACE.Replace([char]92, [char]47))
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Checkout source
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      # runner 只需要 Docker（Linux 容器）。這一步失敗是 runner 環境問題，總管改派另一台或總管 CI，不算 PR 失敗。
+      - name: Prepare runner (Docker)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          # GitHub runs powershell with $ErrorActionPreference = 'stop': Windows PowerShell 5.1 then turns any native
+          # stderr (docker image inspect on a missing image, docker build progress) into a terminating error. Exit codes are checked below.
+          $ErrorActionPreference = 'Continue'
+          if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
+            Write-Output "::error::sup-runner-env: Docker CLI is missing on $env:RUNNER_NAME (install Docker Desktop)"; exit 1 }
+          $os = docker info --format '{{.OSType}}' 2>$null
+          if ($LASTEXITCODE -ne 0 -or $os -ne 'linux') {
+            Write-Output "::error::sup-runner-env: Docker Linux engine is not running on $env:RUNNER_NAME (start Docker Desktop, Linux containers)"; exit 1 }
+          docker image inspect sup-ci:d5aea7422966 *> $null
+          if ($LASTEXITCODE -ne 0) {
+            docker build -t sup-ci:d5aea7422966 -f .supervisor/ci.Dockerfile .supervisor
+            if ($LASTEXITCODE -ne 0) { Write-Output "::error::sup-runner-env: building sup-ci:d5aea7422966 failed"; exit 1 } }
+          docker images sup-ci --format '{{.Repository}}:{{.Tag}}' | Where-Object { $_ -ne 'sup-ci:d5aea7422966' } | ForEach-Object { docker rmi $_ *> $null }
+          # 主機信任的 CA（含公司網路的 TLS 檢查憑證）給容器用
+          $sb = New-Object System.Text.StringBuilder
+          foreach ($store in 'Cert:\LocalMachine\Root', 'Cert:\LocalMachine\CA', 'Cert:\CurrentUser\Root') {
+            Get-ChildItem $store -ErrorAction SilentlyContinue | ForEach-Object {
+              [void]$sb.Append("-----BEGIN CERTIFICATE-----`n" + [Convert]::ToBase64String($_.RawData, 'InsertLineBreaks') + "`n-----END CERTIFICATE-----`n") } }
+          [IO.File]::WriteAllText((Join-Path $env:RUNNER_TEMP 'sup-ca.pem'), $sb.ToString().Replace("`r", ""))
+          # 容器上限依這台主機換算（memory-swap 同 memory：超標就結束，不拖慢主機）
+          $hw = "$(docker info --format '{{.MemTotal}} {{.NCPU}}' 2>$null)".Split(' ')
+          $mem = [long][math]::Floor([double]$hw[0] * 75 / 100); $cpus = [int]$hw[1]
+          if ($cpus -ge 8) { $cpus -= 2 }
+          if ($mem -le 0 -or $cpus -le 0) { Write-Output "::error::sup-runner-env: cannot read Docker memory/CPU on $env:RUNNER_NAME"; exit 1 }
+          Write-Output "container limits: memory=$mem cpus=$cpus (host $hw)"
+          "SUP_MEM=$mem", "SUP_CPUS=$cpus" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding ascii
+          exit 0
+
+      - name: Prepare runner (Docker)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          if ! command -v docker >/dev/null; then
+            echo "::error::sup-runner-env: Docker CLI is missing on $RUNNER_NAME"; exit 1; fi
+          if [ "$(docker info --format '{{.OSType}}' 2>/dev/null)" != linux ]; then
+            echo "::error::sup-runner-env: Docker engine is not reachable on $RUNNER_NAME"; exit 1; fi
+          if ! docker image inspect sup-ci:d5aea7422966 >/dev/null 2>&1; then
+            docker build -t sup-ci:d5aea7422966 -f .supervisor/ci.Dockerfile .supervisor \
+              || { echo "::error::sup-runner-env: building sup-ci:d5aea7422966 failed"; exit 1; }
+          fi
+          docker images sup-ci --format '{{.Repository}}:{{.Tag}}' | grep -vx 'sup-ci:d5aea7422966' | xargs -r docker rmi >/dev/null 2>&1 || true
+          ca="$RUNNER_TEMP/sup-ca.pem"; : > "$ca"
+          for f in /etc/ssl/certs/ca-certificates.crt /etc/pki/tls/certs/ca-bundle.crt; do
+            [ -f "$f" ] && cat "$f" >> "$ca"; done
+          # 容器上限依這台主機換算（memory-swap 同 memory：超標就結束，不拖慢主機）
+          read -r mem cpus < <(docker info --format '{{.MemTotal}} {{.NCPU}}' 2>/dev/null) || true
+          mem=$(( ${mem:-0} * 75 / 100 )); cpus=${cpus:-0}
+          if [ "$cpus" -ge 8 ]; then cpus=$(( cpus - 2 )); fi
+          if [ "$mem" -le 0 ] || [ "$cpus" -le 0 ]; then
+            echo "::error::sup-runner-env: cannot read Docker memory/CPU on $RUNNER_NAME"; exit 1; fi
+          echo "container limits: memory=$mem cpus=$cpus (host $(docker info --format '{{.MemTotal}} {{.NCPU}}'))"
+          printf 'SUP_MEM=%s\nSUP_CPUS=%s\n' "$mem" "$cpus" >> "$GITHUB_ENV"
+
+      - name: Run acceptance in container
+        if: runner.os == 'Windows'
+        shell: powershell
+        env:
+          SUP_REMOTE_COMMANDS: ${{ inputs.commands }}
+          SUP_REMOTE_SETUP: ${{ inputs.setup }}
+        run: |
+          docker run --rm --init "--memory=$env:SUP_MEM" "--memory-swap=$env:SUP_MEM" "--cpus=$env:SUP_CPUS" "--pids-limit=4096" --label "sup.job=${env:GITHUB_REPOSITORY}#${env:GITHUB_RUN_ID}-${env:GITHUB_RUN_ATTEMPT}" `
+            -v "${env:GITHUB_WORKSPACE}:/src:ro" -v sup-ci-cache:/cache `
+            -v "$(Join-Path $env:RUNNER_TEMP 'sup-ca.pem'):/host-ca.pem:ro" `
+            -e HTTP_PROXY -e HTTPS_PROXY -e NO_PROXY -e http_proxy -e https_proxy -e no_proxy -e SUP_REMOTE_COMMANDS -e SUP_REMOTE_SETUP `
+            sup-ci:d5aea7422966 python3 /src/.supervisor/home_ci.py --remote
+          exit $LASTEXITCODE
+
+      - name: Run acceptance in container
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          SUP_REMOTE_COMMANDS: ${{ inputs.commands }}
+          SUP_REMOTE_SETUP: ${{ inputs.setup }}
+        run: |
+          docker run --rm --init --memory=$SUP_MEM --memory-swap=$SUP_MEM --cpus=$SUP_CPUS --pids-limit=4096 --label "sup.job=$GITHUB_REPOSITORY#$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
+            -v "$GITHUB_WORKSPACE:/src:ro" -v sup-ci-cache:/cache \
+            -v "$RUNNER_TEMP/sup-ca.pem:/host-ca.pem:ro" \
+            -e HTTP_PROXY -e HTTPS_PROXY -e NO_PROXY -e http_proxy -e https_proxy -e no_proxy -e SUP_REMOTE_COMMANDS -e SUP_REMOTE_SETUP \
+            sup-ci:d5aea7422966 python3 /src/.supervisor/home_ci.py --remote
+
+      # 取消或逾時只會結束 docker 指令本身，容器會留在主機上繼續跑；依標籤清掉這次工作的容器
+      - name: Remove leftover container
+        if: always() && runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          docker ps -aq --filter "label=sup.job=${env:GITHUB_REPOSITORY}#${env:GITHUB_RUN_ID}-${env:GITHUB_RUN_ATTEMPT}" 2>$null | ForEach-Object { docker rm -f $_ *> $null }
+          exit 0
+
+      - name: Remove leftover container
+        if: always() && runner.os != 'Windows'
+        shell: bash
+        run: docker ps -aq --filter "label=sup.job=$GITHUB_REPOSITORY#$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" 2>/dev/null | xargs -r docker rm -f >/dev/null 2>&1 || true
