@@ -222,8 +222,55 @@ def strings(table):
     return {k: str(v) for k, v in (table or {}).items()}
 
 
+def changed_files():
+    """PR 事件：checkout 的是合併提交，第一個 parent 是目標分支。"""
+    done = subprocess.run(
+        ["git", "-c", "safe.directory=*", "diff", "--name-only",
+         "HEAD^1", "HEAD"], cwd=WORK, capture_output=True, text=True)
+    if done.returncode:
+        print("看不到變更清單：" + done.stderr[-200:], flush=True)
+        return None
+    return done.stdout.splitlines()
+
+
+def scope():
+    """這次要跑哪些步驟（ci_scope）；None＝全部。
+    總管派的（合併佇列）帶 SUP_CI_SCOPE；PR 事件自己用 ci-scope.toml
+    和 git diff 判斷；main 驗收和其他情況全部都跑。"""
+    try:
+        import ci_scope
+    except ImportError:
+        return None
+    try:
+        chosen = ci_scope.decode(os.environ.get("SUP_CI_SCOPE"))
+        if chosen or os.environ.get("SUP_CI_EVENT") != "pull_request":
+            return chosen
+        path = os.path.join(WORK, ci_scope.SCOPE_PATH)
+        if not os.path.exists(path):
+            return None
+        with open(path, encoding="utf-8") as fh:
+            rules = ci_scope.parse(fh.read())
+        return ci_scope.select(rules, changed_files())
+    except ValueError as error:
+        print(f"驗收範圍判斷失敗，全部都跑：{error}", flush=True)
+        return None
+
+
 def run_steps(data, env):
-    steps = data["steps"]
+    chosen = scope()
+    steps, skipped = data["steps"], []
+    if chosen is not None:
+        import ci_scope
+        steps, skipped = ci_scope.plan(steps, chosen)
+        print(f"驗收範圍：{chosen.get('reason') or '全部'}", flush=True)
+        if skipped:
+            print("這次略過：" + "、".join(skipped), flush=True)
+        if chosen["e2e"] != ci_scope.ALL and chosen["steps"] != "all":
+            env = {**env, "SUP_E2E_ONLY": ",".join(chosen["e2e"])}
+            print("瀏覽器測試只跑：" + (env["SUP_E2E_ONLY"] or "（無）"),
+                  flush=True)
+        if not steps:
+            print("這次變更不需要跑驗收步驟", flush=True)
     for index, step in enumerate(steps, 1):
         name = step.get("name") or f"step {index}"
         step_env = {**env, **strings(step.get("env"))}
