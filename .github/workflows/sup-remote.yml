@@ -44,6 +44,7 @@ jobs:
         uses: actions/checkout@v5
         with:
           persist-credentials: false
+          fetch-depth: 1
 
       # runner 只需要 Docker（Linux 容器）。這一步失敗是 runner 環境問題，總管改派另一台或總管 CI，不算 PR 失敗。
       - name: Prepare runner (Docker)
